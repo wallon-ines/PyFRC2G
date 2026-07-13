@@ -91,14 +91,17 @@ def _entry_to_csv_row(entry, config, gateway_type, gateway, rule_order):
         comment = entry.get("descr")
         disabled = "True" if entry.get("disabled") else "False"
     else:
+        uuid = entry.get("uuid")
         source = get_source_val(entry)
         action = entry.get("action") or entry.get("type")
         port = get_port_val(entry)
         dest = get_dest_val(entry)
         comment = entry.get("description")
+        categories = entry.get("%categories")
         disabled = "True" if not entry.get("enabled", True) else "False"
     protocol = _protocol_from_entry(entry)
     return {
+        "UUID": map_value(uuid, None, None),
         "SOURCE": map_value(source, "source", config.any_value),
         "GATEWAY": gateway,
         "ACTION": map_value(action, None, config.any_value),
@@ -106,6 +109,7 @@ def _entry_to_csv_row(entry, config, gateway_type, gateway, rule_order):
         "PORT": map_value(port, "destination_port", config.any_value),
         "DESTINATION": map_value(dest, "destination", config.any_value),
         "COMMENT": map_value(comment, None, config.any_value),
+        "CATEGORIES": map_value(categories, None, None),
         "DISABLED": disabled,
         "FLOATING": "True" if floating else "False",
         "RULE ORDER": rule_order,
@@ -156,16 +160,21 @@ def _run(args):
     from pyfrc2g.ciso_client import CISOCClient
 
     backup_file = args.backup if args and hasattr(args, "backup") and args.backup else None
-    gateway_name_override = args.gateway_name if args and hasattr(args, "gateway_name") and args.gateway_name else None
+    gateway_name_override = (
+        args.gateway_name if args and hasattr(args, "gateway_name") and args.gateway_name else None
+    )
     skip_config_check = bool(args and getattr(args, "skip_config_check", False))
 
     use_backup = bool(backup_file)
 
     if not use_backup:
         from pyfrc2g.config_checker import run_configuration_check
+
         print("=== Configuration check (API mode) ===")
         if not run_configuration_check(skip_prompt=skip_config_check):
-            print("\n[ERROR] Configuration is missing or invalid. Please edit pyfrc2g/config.py then run again.")
+            print(
+                "\n[ERROR] Configuration is missing or invalid. Please edit pyfrc2g/config.py then run again."
+            )
             print("   Use --backup FILE to read from an XML backup instead of the API.")
             print("   Use --skip-config-check to bypass this check (not recommended).")
             return 2
@@ -174,6 +183,7 @@ def _run(args):
     if use_backup:
         logging.info(f"Mode: XML backup (no API calls). File: {backup_file}")
         from pyfrc2g.xml_parser import parse_xml_backup
+
         aliases_dict, entries, gateway_type, gateway_name_from_xml = parse_xml_backup(backup_file)
         if aliases_dict is None:
             return 1
@@ -181,7 +191,10 @@ def _run(args):
             logging.warning("No rules found in backup file - output may be empty")
         if not gateway_name_override:
             gateway_name_override = gateway_name_from_xml or Path(backup_file).stem
-        config = Config(gateway_name_override=gateway_name_override, gateway_type_override=gateway_type)
+        config = Config(
+            gateway_name_override=gateway_name_override,
+            gateway_type_override=gateway_type,
+        )
         update_api_maps(
             aliases_dict.get("interface_map", {}),
             aliases_dict.get("net_map", {}),
@@ -198,7 +211,9 @@ def _run(args):
     graph_generator = GraphGenerator(config)
     ciso_client = CISOCClient(config)
 
-    logging.debug(f"Configuration loaded: gateway_type={config.gateway_type}, gateway_name={config.gateway_name}")
+    logging.debug(
+        f"Configuration loaded: gateway_type={config.gateway_type}, gateway_name={config.gateway_name}"
+    )
     logging.info(f"Starting rule extraction for {config.gateway_type}")
 
     if not use_backup:
@@ -229,7 +244,9 @@ def _run(args):
         for entry in entries:
             gateway = _gateway_from_entry(entry, config)
             rule_counters[gateway] = rule_counters.get(gateway, 0) + 1
-            writer.writerow(_entry_to_csv_row(entry, config, gateway_type_lower, gateway, rule_counters[gateway]))
+            writer.writerow(
+                _entry_to_csv_row(entry, config, gateway_type_lower, gateway, rule_counters[gateway])
+            )
 
     logging.info(f"✓ CSV file generated: {config.csv_file}")
 
@@ -239,7 +256,9 @@ def _run(args):
             prev_md5 = f.readline().strip()
 
     actual_md5 = calculate_md5(config.csv_file)
-    logging.debug(f"MD5 comparison: previous={prev_md5[:8] if prev_md5 else ''}..., current={actual_md5[:8]}...")
+    logging.debug(
+        f"MD5 comparison: previous={prev_md5[:8] if prev_md5 else ''}..., current={actual_md5[:8]}..."
+    )
 
     changes_detected = prev_md5 != actual_md5
     if use_backup or changes_detected:
@@ -283,43 +302,43 @@ Examples:
   # Enable debug logging
   pyfrc2g --api --debug
   pyfrc2g --backup config.xml --verbose
-        """
+        """,
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
-        "--api", "-a",
+        "--api",
+        "-a",
         action="store_true",
-        help="Fetch rules from firewall API (default if no mode; configure pyfrc2g/config.py)"
+        help="Fetch rules from firewall API (default if no mode; configure pyfrc2g/config.py)",
     )
     mode.add_argument(
-        "--backup", "-b",
+        "--backup",
+        "-b",
         metavar="FILE",
-        help="Read rules from XML backup file (pfSense or OPNSense config.xml)"
+        help="Read rules from XML backup file (pfSense or OPNSense config.xml)",
     )
     parser.add_argument(
-        "--gateway-name", "-g",
+        "--gateway-name",
+        "-g",
         metavar="NAME",
-        help="Gateway display name (for backup mode or when not using API)"
+        help="Gateway display name (for backup mode or when not using API)",
     )
+    parser.add_argument("--debug", "-d", action="store_true", help="Enable debug logging")
     parser.add_argument(
-        "--debug", "-d",
+        "--verbose",
+        "-v",
         action="store_true",
-        help="Enable debug logging"
-    )
-    parser.add_argument(
-        "--verbose", "-v",
-        action="store_true",
-        help="Enable verbose output (same as --debug)"
+        help="Enable verbose output (same as --debug)",
     )
     parser.add_argument(
         "--skip-config-check",
         action="store_true",
-        help="Skip configuration check before running (API mode only)"
+        help="Skip configuration check before running (API mode only)",
     )
     parser.add_argument(
         "--check-deps",
         action="store_true",
-        help="Check that required packages are installed, then exit (0=OK, 1=missing deps)"
+        help="Check that required packages are installed, then exit (0=OK, 1=missing deps)",
     )
     return parser.parse_args(argv)
 
@@ -348,7 +367,7 @@ def main(argv=None):
     logging.basicConfig(
         level=log_level,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S"
+        datefmt="%Y-%m-%d %H:%M:%S",
     )
     return _run(args) or 0
 

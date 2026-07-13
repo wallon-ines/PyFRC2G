@@ -28,7 +28,20 @@ CISO_FORLDER_ID = "<CISO_FOLDER_ID>"  # Folder ID from CISO Assistant.
 CISO_EVIDENCE_ID = "<CISO_EVIDENCE_ID>"  # Evidence ID from CISO Assistant.
 
 # Constants.
-CSV_FIELDNAMES = ["SOURCE", "GATEWAY", "ACTION", "PROTOCOL", "PORT", "DESTINATION", "COMMENT", "DISABLED", "FLOATING", "RULE ORDER"]
+CSV_FIELDNAMES = [
+    "UUID",
+    "SOURCE",
+    "GATEWAY",
+    "ACTION",
+    "PROTOCOL",
+    "PORT",
+    "DESTINATION",
+    "COMMENT",
+    "DISABLED",
+    "FLOATING",
+    "CATEGORIES",
+    "RULE ORDER",
+]
 FLOATING_RULES_LABELS = ["Floating-rules", "Regles-flottantes", "Règles flottantes"]
 UNKNOWN_LABEL = "<unknown>"
 DISABLED_LABEL = "Rule disabled"
@@ -76,9 +89,17 @@ class Config:
 
         if self.gateway_name is None:
             if self.gateway_type.lower() == "pfsense":
-                base_url = self.pfs_base_url if self.pfs_base_url != "https://<PFS_ADDRESS>" else extract_base_url(self.pfs_url)
+                base_url = (
+                    self.pfs_base_url
+                    if self.pfs_base_url != "https://<PFS_ADDRESS>"
+                    else extract_base_url(self.pfs_url)
+                )
             else:
-                base_url = self.opns_base_url if self.opns_base_url != "https://<OPNS_ADDRESS>" else extract_base_url(self.opns_url)
+                base_url = (
+                    self.opns_base_url
+                    if self.opns_base_url != "https://<OPNS_ADDRESS>"
+                    else extract_base_url(self.opns_url)
+                )
             firewall_host = extract_host_from_url(base_url)
             self.gateway_name = firewall_host if firewall_host != "unknown" else "gateway"
 
